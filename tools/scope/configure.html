@@ -1,0 +1,75 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>载台配置生成器 · DLC32 V2.2 + TTL</title>
+<style>body{background:#f0f5f8;color:#183447;max-width:900px;margin:28px auto;font:15px/1.65 "Microsoft YaHei",sans-serif;padding:10px}form{background:white;padding:24px;border-radius:16px}fieldset{margin:16px 0;padding:15px;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;border:1px solid #cddfe7;border-radius:10px}input,select,button{display:block;width:100%;padding:9px;font-size:15px;border:1px solid #cddfe7;border-radius:8px;box-sizing:border-box}button{background:#066a9a;color:white;cursor:pointer;font-weight:600}pre{white-space:pre-wrap;background:#f3f7fa;padding:14px;border-radius:10px}strong{color:#a33425}.tip{font-size:13px;color:#577083}</style>
+<h2>载台配置生成器 · MKS DLC32 V2.2（三轴软硬限位 + MaixCAM TTL）</h2>
+<form>生成本地 YAML（<code>scope-stage.yaml</code>），保留 TS35-R 触屏、I2S 步进与蜂鸣器；默认关闭避让区（0,0,0,0），归零顺序强制为 <b>先 Y（向上 Ymax）→ 再 X（向左 0）→ 再 Z（最下方 0）</b>，规划器队列深度 64（支持 TTL 32 条排队）。<br>
+<strong>首次上机必须先断开驱动电源，用 <code>$Limits</code> 实测常闭限位电平（接 GND 与 Signal 脚，严禁接 +5V）。</strong>
+<p class="tip">步距参考：XY 若为 GT2 / 20 齿 / 1.8° / 16 细分 = 80 步/mm；Z 若为导程 2 mm 丝杆 / 1.8° / 16 细分 = 1600 步/mm。务必以实测位移校准。</p>
+<div id="axes"></div>
+<fieldset><legend>通用归零、MaixCAM 3.3V TTL 与灯光 PWM</legend>
+<label>限位回退量 mm<input id="back" type="number" min=".1" max="10" step="any" value="2" required></label>
+<label>TTL 串口方案（115200 8N1）<select id="ttl">
+  <option value="22,4" selected>推荐方案 A：TX=GPIO22(Probe S) / RX=GPIO4(I2C SCL)</option>
+  <option value="0,4">备用方案 B：TX=GPIO0(I2C SDA) / RX=GPIO4(I2C SCL)（注意上电防拉低）</option>
+  <option value="none">暂不启用 TTL</option>
+</select></label>
+<label>灯光 PWM 引脚<select id="lamp">
+  <option value="gpio.32" selected>GPIO32（DLC32 激光/主轴 PWM 口，5 kHz）</option>
+  <option value="NO_PIN">暂不绑定（NO_PIN）</option>
+</select></label>
+</fieldset>
+<p class="tip">注：换用新 YAML 文件或改动步距/行程后，开机自动回落到 YAML 保守起步速度并将整形置 OFF，避免旧 NVS 参数导致飙车。</p>
+<button>检查并下载 scope-stage.yaml</button><strong id="error"></strong></form><pre id="out"></pre>
+<script>
+const $=id=>document.getElementById(id);
+const defs=[
+  {k:'x',title:'X 左端 · 负向归零到 0（cycle 2）',pin:36,spm:80,travel:150,rate:600,acc:50},
+  {k:'y',title:'Y 上端 · 正向归零到 Ymax（cycle 1，最先归零）',pin:35,spm:80,travel:150,rate:600,acc:50},
+  {k:'z',title:'Z 最下方 · 负向归零到 0（cycle 3，倒置显微镜）',pin:34,spm:1600,travel:20,rate:300,acc:50}
+];
+for(const d of defs){
+ $('axes').innerHTML+='<fieldset><legend>'+d.title+'</legend>'+
+ '<label>限位 GPIO<input id="'+d.k+'p" type="number" min="0" max="39" value="'+d.pin+'" required></label>'+
+ '<label>触发电平<select id="'+d.k+'l" required><option value="high" selected>高电平触发（常闭接 GND）</option><option value="low">低电平触发</option></select></label>'+
+ '<label>方向<select id="'+d.k+'d"><option value="">保持</option><option value=":low">反向</option></select></label>'+
+ '<label>步/mm<input id="'+d.k+'s" type="number" min="1" max="10000" step="any" value="'+d.spm+'" required></label>'+
+ '<label>行程 mm<input id="'+d.k+'t" type="number" min="1" max="1000" step="any" value="'+d.travel+'" required></label></fieldset>';
+}
+const allowedLimitPins=[4,13,14,22,32,34,35,36,39]; // 屏蔽 0/2/12/15 ESP32 启动敏感脚
+function config(){
+ const xp=+$('xp').value, yp=+$('yp').value, zp=+$('zp').value;
+ const ttl=$('ttl').value, lamp=$('lamp').value;
+ const used=new Set();
+ const ttlPins=ttl==='none'?[]:ttl.split(',').map(Number);
+ const lampPin=lamp.startsWith('gpio.')?Number(lamp.slice(5)):-1;
+ for(const p of [xp,yp,zp]){
+   if(!allowedLimitPins.includes(p))throw Error('限位引脚 GPIO'+p+' 不在安全白名单内（已屏蔽启动敏感脚 0/2/12/15 与已占用脚）');
+   if(used.has(p))throw Error('限位引脚重复：GPIO'+p);
+   used.add(p);
+ }
+ for(const p of ttlPins){if(used.has(p))throw Error('TTL 引脚与限位冲突：GPIO'+p);used.add(p);}
+ if(lampPin>=0&&used.has(lampPin))throw Error('灯光引脚与限位/TTL 冲突：GPIO'+lampPin);
+ let y='name: MB Microscope Stage\nboard: MKS-DLC32 V2.2\nplanner_blocks: 64\n\ni2so:\n  bck_pin: gpio.16\n  ws_pin: gpio.17\n  data_pin: gpio.21\n\n';
+ if(ttl!=='none'){
+   y+='uart1:\n  txd_pin: gpio.'+ttlPins[0]+'\n  rxd_pin: gpio.'+ttlPins[1]+'\n  baud: 115200\n  mode: 8N1\n\n';
+ }
+ y+='stepping:\n  engine: I2S_STATIC\n  idle_ms: 255\n  pulse_us: 4\n  dir_delay_us: 2\n  disable_delay_us: 1000\n\naxes:\n  shared_stepper_disable_pin: I2SO.0\n';
+ const stepBase={x:1,z:3,y:5};
+ const cycleOf={y:1,x:2,z:3};
+ for(const d of defs){
+   const k=d.k, isY=k==='y', pin=stepBase[k], t=+$(k+'t').value, s=+$(k+'s').value, lp=+$(k+'p').value;
+   if(s*(d.rate/60)>25000)throw Error(k.toUpperCase()+' 轴初始速度步频超过 25 kHz');
+   y+='  '+k+':\n    steps_per_mm: '+s+'\n    max_rate_mm_per_min: '+d.rate+'\n    acceleration_mm_per_sec2: '+d.acc+'\n    max_travel_mm: '+t+'\n    soft_limits: true\n';
+   y+='    homing:\n      cycle: '+cycleOf[k]+'\n      allow_single_axis: true\n      positive_direction: '+isY+'\n      mpos_mm: '+(isY?t:0)+'\n      feed_mm_per_min: '+(k==='z'?60:60)+'\n      seek_mm_per_min: '+(k==='z'?180:240)+'\n      settle_ms: 100\n';
+   y+='    motor0:\n      hard_limits: true\n      limit_'+(isY?'pos':'neg')+'_pin: gpio.'+lp+':'+$(k+'l').value+'\n      pulloff_mm: '+(+$('back').value)+'\n';
+   y+='      stepstick:\n        step_pin: I2SO.'+pin+'\n        direction_pin: I2SO.'+(pin+1)+$(k+'d').value+'\n';
+ }
+ y+='\nstart:\n  must_home: true\n\nuser_outputs:\n  analog0_pin: '+lamp+'\n  analog0_hz: 5000\n';
+ return y;
+}
+document.querySelector('form').onsubmit=e=>{
+ e.preventDefault();$('error').textContent='';$('out').textContent='';
+ try{let text=config();$('out').textContent=text;const a=document.createElement('a');a.download='scope-stage.yaml';a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+ catch(ex){$('error').textContent=ex.message}
+}
+</script></html>

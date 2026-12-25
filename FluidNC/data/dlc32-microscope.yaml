@@ -1,0 +1,63 @@
+# USB-powered bring-up profile. Leave motion and illumination loads disconnected
+# until the V2.2 connector signals are checked against the actual board.
+name: MB Microscope Bench
+board: MKS-DLC32 V2.2
+
+i2so:
+  bck_pin: gpio.16
+  ws_pin: gpio.17
+  data_pin: gpio.21
+
+stepping:
+  engine: I2S_STATIC
+  idle_ms: 255
+  pulse_us: 4
+  dir_delay_us: 2
+  disable_delay_us: 1000
+
+axes:
+  # TMC2209 ENN is low to enable. FluidNC's pin function is "disable".
+  shared_stepper_disable_pin: I2SO.0
+  x:
+    steps_per_mm: 100
+    max_rate_mm_per_min: 600
+    acceleration_mm_per_sec2: 50
+    max_travel_mm: 150
+    soft_limits: false
+    motor0:
+      hard_limits: false
+      stepstick:
+        step_pin: I2SO.1
+        direction_pin: I2SO.2
+  y:
+    steps_per_mm: 100
+    max_rate_mm_per_min: 600
+    acceleration_mm_per_sec2: 50
+    max_travel_mm: 150
+    soft_limits: false
+    motor0:
+      hard_limits: false
+      stepstick:
+        step_pin: I2SO.5
+        direction_pin: I2SO.6
+  z:
+    steps_per_mm: 100
+    max_rate_mm_per_min: 60
+    acceleration_mm_per_sec2: 15
+    max_travel_mm: 10
+    soft_limits: false
+    motor0:
+      hard_limits: false
+      stepstick:
+        step_pin: I2SO.3
+        direction_pin: I2SO.4
+
+# The V2.1 reference uses GPIO36/35/34 with board pull-ups.
+# Leave limit pins and homing absent until the V2.2 signal, switch type
+# and approach direction have been measured.
+start:
+  must_home: false
+
+user_outputs:
+  # M68 E0 Q0..100. Do not assign the V2.1 GPIO32 by default.
+  analog0_pin: NO_PIN

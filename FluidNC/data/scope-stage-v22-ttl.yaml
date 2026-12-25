@@ -1,0 +1,116 @@
+# MKS DLC32 V2.2 倒置显微镜三轴上机参考配置（含 MaixCAM 3.3V TTL）
+# 基于 MKS DLC32 V2.1_001 原厂原理图核对；首次通电前须以实机万用表/$Limits 逐脚复核。
+# 归零强制顺序：cycle 1 = Y(向上到 Ymax) -> cycle 2 = X(向左到 0) -> cycle 3 = Z(最下方到 0)
+name: MB Microscope Stage
+board: MKS-DLC32 V2.2
+planner_blocks: 64
+
+i2so:
+  bck_pin: gpio.16
+  ws_pin: gpio.17
+  data_pin: gpio.21
+
+# MaixCAM 3.3V TTL (115200 8N1, 交叉接线 + 共地，严禁接 5V)
+# 方案 A（推荐免焊先试）：TX = J12 Probe S (GPIO22), RX = J2 I2C SCL (GPIO4)
+# 若 Probe 口滤波电容 C20 影响 115200 波形，改为方案 B：txd_pin: gpio.0 (J2 I2C SDA)
+uart1:
+  txd_pin: gpio.22
+  rxd_pin: gpio.4
+  baud: 115200
+  mode: 8N1
+
+stepping:
+  engine: I2S_STATIC
+  idle_ms: 255
+  pulse_us: 4
+  dir_delay_us: 2
+  disable_delay_us: 1000
+
+axes:
+  # TMC2209 ENN 低电平使能，高电平失能（急停/$MD 均强制拉高真失能）
+  shared_stepper_disable_pin: I2SO.0
+  x:
+    # GT2 20齿 + 1.8度 + 16细分（拨码1=ON,2=ON,3=OFF）= 80 步/mm
+    steps_per_mm: 80
+    # 150 mm/s = 9000 mm/min（12 kHz，远低于 25 kHz 上限）
+    max_rate_mm_per_min: 9000
+    acceleration_mm_per_sec2: 3000
+    max_travel_mm: 150
+    soft_limits: true
+    homing:
+      cycle: 2
+      allow_single_axis: true
+      positive_direction: false
+      mpos_mm: 0
+      # 归零速度约 40 mm/s (2400 mm/min)
+      feed_mm_per_min: 300
+      seek_mm_per_min: 2400
+      settle_ms: 100
+    motor0:
+      hard_limits: true
+      # J9 X- 口：常闭开关接 Pin2(GND) 与 Pin3(S)，严禁接 Pin1(+5V)；板载 3.3V 上拉，触发/断线变高
+      limit_neg_pin: gpio.36:high
+      pulloff_mm: 2
+      stepstick:
+        step_pin: I2SO.1
+        direction_pin: I2SO.2
+  y:
+    # GT2 20齿 + 1.8度 + 16细分（拨码1=ON,2=ON,3=OFF）= 80 步/mm
+    steps_per_mm: 80
+    # 150 mm/s = 9000 mm/min
+    max_rate_mm_per_min: 9000
+    acceleration_mm_per_sec2: 3000
+    max_travel_mm: 150
+    soft_limits: true
+    homing:
+      cycle: 1
+      allow_single_axis: true
+      positive_direction: true
+      mpos_mm: 150
+      # 归零速度约 40 mm/s (2400 mm/min)
+      feed_mm_per_min: 300
+      seek_mm_per_min: 2400
+      settle_ms: 100
+    motor0:
+      hard_limits: true
+      # J10 Y- 口（接 Y 上端限位开关）：接 Pin2(GND) 与 Pin3(S)，触发/断线变高
+      limit_pos_pin: gpio.35:high
+      pulloff_mm: 2
+      stepstick:
+        step_pin: I2SO.5
+        direction_pin: I2SO.6
+  z:
+    # 导程 2 mm 丝杆 + 1.8度 + 16细分（拨码1=ON,2=ON,3=OFF）= 1600 步/mm
+    steps_per_mm: 1600
+    # 受 25 kHz 步频上限约束：1600 步/mm 最高 15.6 mm/s，这里取稳妥上限 10 mm/s = 600 mm/min
+    max_rate_mm_per_min: 600
+    acceleration_mm_per_sec2: 3000
+    # 实测 Z 轴安全有效行程（mm），软限位保护区间 [0, 53]
+    max_travel_mm: 53
+    soft_limits: true
+    homing:
+      cycle: 3
+      allow_single_axis: true
+      # 倒置显微镜 Z 限位在最下方，向下归零为 0（远离玻片）
+      positive_direction: false
+      mpos_mm: 0
+      # 导程 2mm 丝杆降速至原 30% 左右
+      feed_mm_per_min: 20
+      seek_mm_per_min: 60
+      settle_ms: 100
+    motor0:
+      hard_limits: true
+      # J11 Z- 口：接 Pin2(GND) 与 Pin3(S)，触发/断线变高
+      limit_neg_pin: gpio.34:high
+      pulloff_mm: 2
+      stepstick:
+        step_pin: I2SO.3
+        direction_pin: I2SO.4
+
+start:
+  must_home: true
+
+user_outputs:
+  # J18(5V PWM) / J7(12V MOSFET PWM) 均由 GPIO32 驱动；未接灯负载也可留此配置（或改为 NO_PIN）
+  analog0_pin: gpio.32
+  analog0_hz: 5000

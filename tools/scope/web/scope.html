@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>显微观察台 · MB</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#183447;background:#f0f5f8;font:15px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;--blue:#066a9a;--line:#dbe6eb}
+main,header{width:min(1180px,95%);margin:auto}header,.row,nav,.between,.readings{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}.bar{position:sticky;top:0;background:white;z-index:3;box-shadow:0 1px 0 var(--line)}header{min-height:84px;gap:16px;padding:10px 0}h1,h2,h3,p{margin:0}h1{font-size:21px;letter-spacing:1px}h2{font-size:18px;margin-bottom:16px}h3{font-size:15px;margin-bottom:10px}small,p,label{font-size:14px;color:#577083}p{margin:8px 0 16px}button,input,select{font:inherit;color:inherit;border:1px solid #cddfe7;background:white;border-radius:10px;padding:9px 14px;min-height:44px}button{cursor:pointer;font-weight:600;touch-action:manipulation}button:hover:not(:disabled){background:#e4f4fd;color:#075880}button:disabled{opacity:.48;cursor:default}input{max-width:100%;width:125px;font-variant-numeric:tabular-nums}input:focus,select:focus{outline:2px solid #65bfeb}button.blue,button.selected{background:var(--blue);color:white;border-color:transparent}#stop,#stop:hover{background:#cf263a;color:white;border:none;font-size:22px;letter-spacing:3px;padding:12px 36px;box-shadow:0 3px 6px #ba1e281c}#stop:active{transform:translateY(2px)}#connection{margin-left:auto;color:#176a59;background:#e5f6f0;padding:6px 12px;border-radius:25px}nav{gap:28px;margin:16px 0 20px;border-bottom:1px solid var(--line)}nav button{padding:12px 2px;border:0;border-bottom:3px solid transparent;background:none;border-radius:0;color:#647987}nav .on{border-color:var(--blue);color:var(--blue)}.layout{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(330px,1fr);gap:18px;margin-bottom:24px}.stack{display:flex;flex-direction:column;gap:18px}.card{background:white;border-radius:18px;box-shadow:0 4px 16px #29445905;border:1px solid var(--line);padding:22px;min-width:0}
+.readings{gap:24px;font-weight:600;color:var(--blue)}b,.num,pre{font-family:Consolas,monospace;font-variant-numeric:tabular-nums}b{font-size:26px;color:#16374b}section[hidden],[hidden]{display:none!important}#stage{width:min(100%,440px);margin:16px auto 12px;aspect-ratio:1;position:relative;touch-action:none;user-select:none}#map{width:100%;height:100%;display:block;overflow:visible}#target{cursor:grab}#target:active{cursor:grabbing}.caption{font-size:13px;text-align:center;color:#607b89}.key{color:#096794;background:#eaf6fc;border:0;border-radius:12px;font-size:20px;flex:1;padding:12px 8px}.controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.controls button{min-height:48px}.grow{flex:1}.steps{display:flex;gap:6px;margin-top:12px}.steps button{flex:1;padding:4px}.wide{width:100%}input[type=range]{padding:0;accent-color:var(--blue);flex:1}.points{margin-top:14px;display:grid;gap:8px}.points div{padding:8px 0 0;border-top:1px solid var(--line)}.fields{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}.fields input{display:block;margin-top:4px;width:100%}.note,#msg{background:#e3f2fa;color:#155575;border-radius:10px;padding:12px 16px}#msg{margin:0 0 16px;overflow-wrap:anywhere}#msg.bad{background:#fee7e6;color:#a82229}pre{padding:15px;border-radius:10px;min-height:144px;max-height:390px;overflow:auto;white-space:pre-wrap;word-break:break-all;background:#f3f7fa}hr{border:0;border-top:1px solid var(--line);margin:18px 0}progress{width:100%;accent-color:var(--blue)}.logo{height:42px;width:42px}#marklist button{padding:6px 10px}#readout{margin-top:6px}
+@media(max-width:820px){.layout{grid-template-columns:1fr}.card{padding:16px}nav{gap:14px}header{gap:8px}#stop{padding:8px 16px;order:1;margin-left:auto}#connect{order:2;width:100%}#connection{font-size:12px}.logo{width:32px}h1{font-size:17px}nav button{font-size:14px}.readings{gap:10px}b{font-size:22px}}
+</style>
+<div class="bar"><header><svg class="logo" viewBox="0 0 48 48" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect width="48" height="48" rx="14" fill="#096b98" stroke="none"/><path d="m27 10 7 4-7 12-7-4zM24 26l-2 3m-8 1h6m-7 7h22m-4-16c9 7 1 19-11 15"/></svg><h1>显微观察台</h1><span id="connection">离线</span><button id="connect">连接主板</button><button id="stop">◉ 急停</button></header></div>
+<main><nav><button class="on">观察台</button><button>运动与避让</button><button>测振标定</button><button>指令</button></nav>
+<div id="msg" role="status" hidden></div>
+<section class="layout">
+<div class="card"><div class="between"><h2 style="margin:0">载台位置</h2><div class="row"><button id="motor">锁定电机</button><button id="home">⌂ 左上归零</button></div></div>
+<div class="between" id="readout"><div class="readings">X <b id="rx">—</b> Y <b id="ry">—</b> mm</div><small id="xyStatus"></small></div>
+<div id="stage"><svg id="map" viewBox="-10 -10 420 420"><rect width="400" height="400" rx="10" fill="#f8dccc"/><path id="bed" fill="#eef6f9" stroke="#9abcd0" stroke-width="2"/><path d="M0 20V0H20" fill="none" stroke="#167ba6" stroke-width="5"/><g id="stars" fill="#008979"></g><g id="target" stroke="#056c9e"><path id="guide" stroke-dasharray="4 6" opacity=".4"/><circle r="23" fill="#087aa6" fill-opacity=".1" stroke="none"/><circle r="12" fill="white" stroke-width="3"/><circle r="4" fill="#066a9a"/><path d="M-20 0h13M7 0h13M0 -20v13M0 7v13" stroke-width="2"/></g></svg></div>
+<div class="caption" id="maphint">拖动蓝色靶心定位 · 橙色为避让区 · 左上为归零方向</div><hr>
+<div class="between"><h3 style="margin:0">视野标记</h3><button id="mark">＋ 记住当前位置</button></div><div id="marklist" class="points"></div></div>
+<div class="stack">
+<div class="card"><div class="between"><h2>移动视野</h2><small>每次点按</small></div><div class="controls"><span></span><button class="key" data-m="Y1">↑</button><span></span><button class="key" data-m="X-1">←</button><select id="step" aria-label="XY 步距"><option>0.01</option><option>0.1</option><option selected>1</option><option>5</option><option>10</option></select><button class="key" data-m="X1">→</button><span></span><button class="key" data-m="Y-1">↓</button><small>mm</small></div></div>
+<div class="card"><div class="between"><h2>精细对焦</h2><small id="zState"></small></div><div class="row"><button class="key" data-m="Z-1">↓</button><div style="text-align:center;flex:1.6"><b id="rz">—</b> mm</div><button class="key" data-m="Z1">↑</button></div><div class="steps" id="zstep"></div></div>
+<div class="card"><div class="between"><h2 style="margin:0">照明</h2><button id="lamp">开灯</button></div><div class="row"><input type="range" id="level" min="0" max="100" aria-label="亮度"><b id="percent">—</b></div></div>
+<div class="card"><h2>前往坐标</h2><div class="row"><label class="grow">X <input id="tx" type="number" step="any"></label><label class="grow">Y <input id="ty" type="number" step="any"></label><button id="go" class="blue">前往</button></div><p>机器坐标，单位 mm。路径穿过下角缺口时自动绕行。</p></div>
+</div></section>
+<section class="layout" hidden>
+<div class="card"><div class="between"><h2>运动参数</h2><select id="axis" aria-label="调节轴"><option>X</option><option>Y</option><option>Z</option></select></div><small id="mechanics"></small>
+<div class="fields" id="rates"></div><div class="between"><button id="fast">填入高速试验值</button><button class="blue" id="save">保存此轴</button></div><hr><p>试验值只填表。先从低速确认方向、步距、限位和负载，再逐级提高。G1 的 F 单位为 mm/min，缺省使用本页默认速度。M204 S 加速、D 减速，S0 D0 恢复默认。</p><small id="override"></small></div>
+<div class="stack"><div class="card"><h2>下角避让区</h2><p>以工具头中心为准，包含装配与制动余量。沿左右边向内量宽度，从底边向上量高度。</p><div id="zones" class="fields"></div><button id="savecut" class="blue wide">保存两侧尺寸</button></div>
+<div class="card"><h2>设备状态</h2><p id="health"></p><div class="row"><button id="reset">复位控制器</button><button id="unlock">清除报警</button></div><p>复位后检查限位状态，重新归零。Wi-Fi 请在触屏「配网」中设置。</p></div></div></section>
+<section class="layout" hidden>
+<div class="card"><h2>振动测量</h2><p>将测振器刚性固定到对焦模组，保持线束松弛。电脑连接两根 USB，使用本地调校工具打开本页。</p><div class="row"><button id="sensor">连接测振板</button><button id="selftest" disabled>静止自检</button><small id="identity">ESP32-S3 · ADXL345</small></div><p class="note" id="diagnostic">自检只需测振板，放稳后再点。不会向主板发送运动指令。</p><hr>
+<h3>两轴自动扫频</h3><div class="fields"><label>起始 Hz<input id="low" type="number" value="15"></label><label>结束 Hz<input id="high" type="number" value="80"></label><label>激励上限 mm/s²<input id="power" type="number" value="3000"></label></div><p>在行程中部留出至少 1 mm 空间。移除标本，先验证加速度，再关闭整形进行测量。按 X、Y 顺序扫频，每批最多 10 个频点。</p><button class="blue wide" id="scan">开始测量 X 和 Y</button><p id="scanstate">等待测振板</p><progress value="0" max="100" id="progress"></progress></div>
+<div class="stack"><div class="card"><div class="between"><h2>输入整形</h2><button id="toggle">未标定</button></div><p>拟合比较 ZV、MZV、ZVD、EI、2HUMP_EI 和 3HUMP_EI。结果保存到主板后可拔掉测振器。</p><div id="result" class="note">尚无本次测量结果</div><hr><div class="row"><button id="apply" disabled class="blue">写入并核对</button><button id="export" disabled>导出测量</button></div></div>
+<div class="card"><h2>标定检查</h2><p>测量时请保持此窗口在前台。异常振动、碰撞或线束被拉紧时立即急停。拟合只预测振动，需在不同位置验证停稳时间。</p><p id="linkhint"></p></div></div></section>
+<section hidden><div class="card"><h2>串口与网络指令</h2><form class="row" id="console"><input class="grow" id="command" placeholder="输入单行 G 代码或 $MS" autocomplete="off" required><button class="blue">发送</button></form><p>一次发送一行，收到确认再发下一条。ok 表示指令已接受，运动结束请看待机状态。</p><pre id="log"></pre></div></section>
+</main><script>
+'use strict';
+const el=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)], label=(id,s)=>el(id).textContent=s;
+const preview=location.protocol==='file:', local=location.hostname==='127.0.0.1', delay=n=>new Promise(r=>setTimeout(r,n));
+const encoder=new TextEncoder(), fail=s=>{throw new Error(s)};
+let cfg={X:[4,50,50,10,50,50,2,80,150],Y:[4,50,50,10,50,50,2,80,150],Z:[.5,15,15,1,15,15,.25,100,10],CUT:preview?[22,18,29,24]:[0,0,0,0]};
+let m=preview?[72.5,87.3,1.36,7,0,64,1,0,0,1,0,0,0,0,0]:[0,0,0,0,1,-1,0,0,0,0,0,0,0,0,0];
+let marks=[],drag=null,zstep=.01,brightness=64,board=null,connected=false,busy=false,pending=null,scan=false,estop=false,usb=null,fitted=null,record=null,version=-1;
+const valid=()=>preview||connected,ready=()=>valid()&&m[9]&&!m[4]&&!m[11]&&!m[8]&&!estop&&!scan;
+const xy=()=>ready()&&m[6]&&(m[3]&3)===3;
+function msg(s,bad=false){label('msg',s);el('msg').className=bad?'bad':'';el('msg').hidden=!s}
+function log(s){el('log').textContent=(el('log').textContent+s+'\n').slice(-6000);el('log').scrollTop=el('log').scrollHeight}
+function err(e){msg(e.message,true);log(e.message)}
+function action(fn){return async e=>{try{await fn(e)}catch(ex){err(ex)}}}
+all('nav button').forEach((b,i)=>b.onclick=()=>{all('nav button').forEach(t=>t.classList.toggle('on',b===t));all('section').forEach((s,j)=>s.hidden=i!==j)});
+function dot(x,y){
+ const a=400*x/cfg.X[8],b=400*(1-y/cfg.Y[8]);
+ el('target').setAttribute('transform','translate('+a+' '+b+')');
+ el('guide').setAttribute('d','M'+(-a)+' 0H'+(400-a)+' M0 '+(-b)+'V'+(400-b));
+ label('rx',x.toFixed(2));label('ry',y.toFixed(2));
+}
+function paint(){
+ const [lw,lh,rw,rh]=cfg.CUT,w=cfg.X[8],h=cfg.Y[8],l=400*lw/w,r=400*(1-rw/w),u=400*(1-lh/h),v=400*(1-rh/h);
+ el('bed').setAttribute('d','M0 0H400V'+v+'H'+r+'V400H'+l+'V'+u+'H0Z');
+ el('stars').innerHTML=marks.map(([x,y])=>'<circle r="6" cx="'+400*x/w+'" cy="'+400*(1-y/h)+'"/>').join('');
+ const known=valid()&&(m[3]&3)===3;
+ el('target').style.visibility=known?'visible':'hidden';
+ if(!drag)dot(m[0],m[1]);
+ if(!known){label('rx','—');label('ry','—')}
+ label('rz',valid()?m[2].toFixed(3):'—');label('zState',m[3]&4?'Z 已归零':'Z 相对位置');
+ label('connection',preview?'模拟预览':connected?(local?'USB 在线':'局域网在线'):'未连接');
+ label('xyStatus',!valid()?'等待连接':estop?'已请求急停':m[11]?'报警 '+m[11]:m[8]?'扫频中':m[4]?'已释放':!m[6]?'待设置限位与避让':!known?'未归零':m[9]?'待机':'移动中');
+ label('motor',m[4]?'锁定电机':'释放电机');
+ el('motor').disabled=!valid()||scan||estop;el('home').disabled=!valid()||!m[6]||m[4]||scan||estop;
+ all('[data-m]').forEach(b=>b.disabled=b.dataset.m[0]==='Z'?!ready():!xy());
+ for(let id of ['go','mark'])el(id).disabled=!xy();
+ el('lamp').disabled=el('level').disabled=!valid()||m[5]<0||!!m[11]||estop||scan;
+ label('lamp',m[5]<0?'未绑定':m[5]?'关灯':'开灯');
+ if(!adjusting){el('level').value=Math.max(0,m[5]);label('percent',m[5]<0?'—':m[5]+'%')}
+ label('health',el('xyStatus').textContent+' · X 向左归零，Y 向上归零 · '+(m[7]?'整形开启':'整形关闭'));
+ label('override','M204 加速 '+(m[12]||'默认')+' · 减速 '+(m[13]||'默认'));
+ label('toggle',m[7]?'关闭整形':m[10]?'开启整形':'未标定');el('toggle').disabled=!connected||!m[10]||scan;
+ el('scan').disabled=!xy()||!usb||!!m[7]||!connected;el('sensor').disabled=!local||scan;el('selftest').disabled=!usb||scan||!ident;
+ el('apply').disabled=!connected||!fitted||!ready();el('export').disabled=!record;
+ for(let id of ['save','savecut','reset','unlock'])el(id).disabled=!valid()||scan;
+}
+let adjusting=false,polling=null;
+function fields(id,names,v){el(id).innerHTML=names.map((n,i)=>'<label>'+n+'<input type="number" min="0" step="any" value="'+v[i]+'"></label>').join('')}
+function editAxis(){
+ const k=el('axis').value,a=cfg[k];
+ fields('rates',['默认速度 mm/s','加速度 mm/s²','减速度 mm/s²','最高速度 mm/s','最大加速度 mm/s²','最大减速度 mm/s²','点按速度 mm/s'],a);
+ label('mechanics',a[7]+' 步/mm · 行程 '+a[8]+' mm · 25 kHz 对应 '+(25000/a[7]).toFixed(1)+' mm/s');
+ el('fast').disabled=k==='Z';
+}
+function edit(){editAxis();fields('zones',['左宽 mm','左高 mm','右宽 mm','右高 mm'],cfg.CUT)}
+el('axis').onchange=editAxis;
+el('fast').onclick=()=>all('#rates input').forEach((t,i)=>t.value=[120,9000,5000,200,9000,9000,10][i]);
+function parseConfig(lines){
+ const next={};
+ for(let line of lines)if(line.startsWith('SM,')){
+   let [,id,...v]=line.split(',');next[id]=v.map(Number);
+ }
+ for(let k of ['X','Y','Z','CUT'])if(!next[k]||next[k].length!==(k==='CUT'?4:9)||!next[k].every(Number.isFinite))fail('参数未完整返回');
+ cfg=next;edit();paint()
+}
+async function serial(speed,line,lost){
+ if(!navigator.serial)fail('请用桌面 Chrome 或 Edge 打开本地调校工具');
+ const port=await navigator.serial.requestPort();await port.open({baudRate:speed,bufferSize:65536});
+ const reader=port.readable.getReader(), writer=port.writable.getWriter(), decoder=new TextDecoder();
+ let stopped=false,buf='';
+ const reading=(async()=>{try{while(!stopped){
+   let {done,value}=await reader.read();if(done)break;
+   buf+=decoder.decode(value,{stream:true});let a=buf.split('\n');buf=a.pop();
+   if(buf.length>1024)fail('串口数据异常');
+   a.forEach(s=>line(s.trim()))
+ }}catch(e){if(!stopped)err(e)}finally{reader.releaseLock();if(!stopped)lost()}})();
+ return {write:data=>writer.write(data),close:async()=>{if(stopped)return;stopped=true;if(port.readable&&port.readable.locked)await reader.cancel();await reading;writer.releaseLock();await port.close()}}
+}
+async function network(){
+ const ws=new WebSocket('ws://'+location.host+'/?independent_session=1');ws.binaryType='arraybuffer';let buf='';
+ const decoder=new TextDecoder();
+ ws.onmessage=e=>{if(typeof e.data==='string')return;buf+=decoder.decode(e.data,{stream:true});const a=buf.split('\n');buf=a.pop();a.forEach(l=>receive(l.trim()))};
+ await new Promise((ok,no)=>{ws.onopen=ok;ws.onerror=()=>no(new Error('网络连接失败'))});
+ ws.onclose=()=>disconnect('局域网连接断开');
+ return {write:async data=>{if(ws.readyState!==1)fail('主板离线');ws.send(data)},close:()=>{ws.onclose=null;ws.close()}}
+}
+function finish(error){
+ if(!pending)return;
+ const p=pending;pending=null;clearTimeout(p.timer);if(error)p.reject(new Error(error));else p.resolve(p.lines)
+}
+function receive(line){
+ if(!line||line[0]==='<')return;
+ if(/^ALARM:/i.test(line)){msg(line,true);log(line);return}
+ if(!pending)return;
+ if(line.includes('Input queue overflow')){disconnect('输入队列溢出，请核实位置');return}
+ if(pending.cmd!=='$MS')log(line);
+ if(line==='ok')finish();else if(/^error:/i.test(line))finish(line);else pending.lines.push(line)
+}
+function disconnect(reason){
+ const old=board;board=null;connected=false;version=-1;fitted=null;finish(reason);
+ if(old)old.close().catch(err);label('connect','重新连接');marks=[];showMarks();paint();msg(reason,true)
+}
+function ask(cmd){
+ if(!board||pending)fail('主板忙或未连接');
+ if(cmd!=='$MS')log('> '+cmd);
+ return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>disconnect('确认超时，已断开。请核实设备状态，指令不会重发'),cmd.startsWith('$H')?120000:4500);
+    pending={cmd,timer,resolve,reject,lines:[]};board.write(encoder.encode(cmd+'\n')).catch(e=>disconnect(e.message))
+ })
+}
+async function poll(){
+ const s=(await ask('$MS')).find(s=>s.startsWith('MS,'));
+ if(!s)fail('未读到显微镜状态，请核实固件版本与串口');
+ const values=s.split(',').slice(1).map(Number);if(values.length!==15||!values.every(Number.isFinite))fail('状态帧不完整');
+ m=values;
+ if(version!==m[14]&&!m[8]&&!scan){parseConfig(await ask('$SM'));version=m[14]}
+ paint()
+}
+async function run(fn){
+ if(polling)await polling;
+ if(busy||scan)fail('上一条指令尚未确认');
+ busy=true;
+ try{await fn()}finally{busy=false}
+}
+async function send(s){
+ return run(async()=>{if(estop)fail('急停后请先复位');await ask(s);await poll()})
+}
+el('connect').hidden=preview;
+label('connect',local?'USB 连接主板':'连接主板');
+el('connect').onclick=action(async()=>{
+ if(busy||scan)fail('请等待当前操作完成');
+ if(connected){disconnect('已断开连接');return}
+ await run(async()=>{
+  try{board=local?await serial(115200,receive,()=>disconnect('主板串口已断开')):await network();
+   if(local)await delay(1800);await poll();connected=true;label('connect','断开');msg('');paint()
+  }catch(e){disconnect(e.message);throw e}
+ })
+});
+setInterval(()=>{
+ if(!connected||busy||scan||pending||estop||polling)return;
+ polling=poll().catch(e=>disconnect(e.message)).finally(()=>{polling=null})
+},650);
+function halt(){
+ estop=true;drag=null;
+ if(preview){m[3]=0;m[9]=0;m[11]=1}
+ if(board)board.write(Uint8Array.of(139)).catch(err);
+ msg(preview?'模拟急停。可在运动与避让中复位':board?'已请求急停，请核对触屏报警并检查机构':'主板未连接，无法发送急停',true);paint()
+}
+el('stop').onpointerdown=halt;el('stop').onclick=e=>{if(e.detail===0)halt()};
+el('reset').onclick=action(async()=>{
+ if(!preview&&!confirm('确认复位控制器？请先检查设备，复位后需手动归零。'))return;
+ if(preview){m[11]=0;m[9]=1;m[3]=0}else{await board.write(Uint8Array.of(24));await delay(900);if(pending)disconnect('复位后请重新连接')}
+ estop=false;msg('复位后请检查报警并重新归零');paint()
+});
+el('unlock').onclick=action(async()=>{if(preview){if(estop)fail('先复位');m[11]=0;paint()}else await send('$X')});
+el('motor').onclick=action(async()=>{
+ if(!m[4]&&!confirm('请先支撑 Z 模组。释放后需要重新归零。'))return;
+ if(preview){m[4]=1-m[4];m[3]=0;paint()}else await send(m[4]?'$ME':'$MD')
+});
+el('home').onclick=action(async()=>{
+ if(preview){m[0]=0;m[1]=cfg.Y[8];m[3]=3;paint();msg('模拟归零完成')}
+ else if(confirm('确认限位可用，当前位置安全，先向上再向左归零？'))await send('$H')
+});
+function check(x,y){
+ const [l,u,r,v]=cfg.CUT,w=cfg.X[8],h=cfg.Y[8],hasCut=l>0||u>0||r>0||v>0;
+ if(!Number.isFinite(x+y)||x<0||y<0||x>w||y>h||(hasCut&&(x<=l&&y<=u||x>=w-r&&y<=v)))fail('目标超出可用行程或位于避让区')
+}
+async function go(x,y){
+ if(!xy())fail('请先锁定电机并归零');
+ check(x,y);
+ if(preview){m[0]=x;m[1]=y;msg('');paint()}
+ else await send('$J=G21G90G53X'+x.toFixed(3)+'Y'+y.toFixed(3)+'F'+(60*Math.min(cfg.X[0],cfg.Y[0])).toFixed(3))
+}
+el('go').onclick=action(()=>go(el('tx').valueAsNumber,el('ty').valueAsNumber));
+function drawSteps(){el('zstep').replaceChildren();for(let v of [.01,.05,.1,.5]){
+ let b=document.createElement('button');b.textContent=v+' mm';b.className=v===zstep?'selected':'';
+ b.onclick=()=>{zstep=v;drawSteps()};el('zstep').append(b)
+}}
+all('[data-m]').forEach(b=>b.onclick=action(async()=>{
+ const k=b.dataset.m[0],i='XYZ'.indexOf(k),n=+b.dataset.m.slice(1)*(i===2?zstep:+el('step').value);
+ if(preview){if(i===2)m[2]+=n;else await go(m[0]+(i===0?n:0),m[1]+(i===1?n:0));paint()}
+ else await send('$J=G21G91'+k+n.toFixed(3)+'F'+(60*cfg[k][6]).toFixed(3))
+}));
+el('target').onpointerdown=e=>{if(!xy()||drag)return;drag={id:e.pointerId,x:m[0],y:m[1],a:e.clientX,b:e.clientY};el('map').setPointerCapture(e.pointerId)};
+el('map').onpointermove=e=>{if(!drag||drag.id!==e.pointerId)return;
+ const span=el('map').getScreenCTM().a*400;
+ drag.u=Math.min(cfg.X[8],Math.max(0,drag.x+(e.clientX-drag.a)*cfg.X[8]/span));
+ drag.v=Math.min(cfg.Y[8],Math.max(0,drag.y-(e.clientY-drag.b)*cfg.Y[8]/span));dot(drag.u,drag.v)
+};
+el('map').onpointerup=action(async e=>{if(!drag||drag.id!==e.pointerId)return;const p=drag;drag=null;paint();if(p.u!==undefined&&Math.hypot(e.clientX-p.a,e.clientY-p.b)>4)await go(p.u,p.v)});
+el('map').onpointercancel=()=>{drag=null;paint()};
+function showMarks(){
+ el('marklist').replaceChildren();
+ if(!marks.length)el('marklist').innerHTML='<small>标记保留在本次连接中，返回时只移动 XY。</small>';
+ marks.forEach(([x,y],i)=>{let row=document.createElement('div');row.className='row';
+ row.innerHTML='<span class="grow">视野 '+(i+1)+'　'+x.toFixed(2)+' / '+y.toFixed(2)+'</span><button>返回</button><button>移除</button>';
+ row.children[1].onclick=action(()=>go(x,y));row.children[2].onclick=()=>{marks.splice(i,1);showMarks();paint()};el('marklist').append(row)})
+}
+el('mark').onclick=()=>{marks.push(m.slice(0,2));showMarks();paint()};
+async function light(v){if(v>0)brightness=v;if(preview){m[5]=v;paint()}else await send('M68E0Q'+v)}
+el('level').oninput=e=>{adjusting=true;label('percent',e.target.value+'%')};
+el('level').onchange=action(async e=>{adjusting=false;await light(+e.target.value)});
+el('lamp').onclick=action(()=>light(m[5]?0:brightness));
+async function save(id,k){
+ const a=all('#'+id+' input').map(t=>t.valueAsNumber);
+ const allZeroCut=k==='CUT'&&a.every(v=>v===0);
+ if(!allZeroCut&&!a.every(v=>Number.isFinite(v)&&v>0))fail(k==='CUT'?'请填入四个正数，或全部填 0 关闭避让区':'请填入大于零的数值');
+ if(k==='CUT'){
+   if(!allZeroCut&&(a[0]+a[2]>=cfg.X[8]||Math.max(a[1],a[3])>=cfg.Y[8]))fail('避让尺寸超出行程');
+ }else if(a[0]>a[3]||a[6]>a[3]||a[1]>a[4]||a[2]>a[5]||a[3]*cfg[k][7]>25000)fail('默认值或步频超出上限');
+ if(preview){cfg[k]=k==='CUT'?a:a.concat(cfg[k].slice(7));paint()}
+ else await run(async()=>{parseConfig(await ask('$SM='+k+','+a.join(',')));await poll()});
+ msg(preview?'已更新模拟参数':'已保存并读取主板参数')
+}
+el('save').onclick=action(()=>save('rates',el('axis').value));el('savecut').onclick=action(()=>save('zones','CUT'));
+el('console').onsubmit=action(async e=>{e.preventDefault();let s=el('command').value.trim();
+ if(!connected)fail('请先连接主板，模拟模式不发送指令');
+ if(!/^[\x20-\x7e]{1,127}$/.test(s)||/[?!~]/.test(s))fail('请输入一行普通指令');
+ await run(async()=>{if(estop)fail('急停后请先复位');const lines=await ask(s);if(s==='$MS')log(lines.join('\n'));await poll()});el('command').value=''
+});
+el('toggle').onclick=action(()=>send(m[7]?'$IS=OFF':'$IS=ON'));
+let sweepIssued=false,ident=false, frames=null, latest=0, issue='',ended=false,armed=false;
+function sample(s){
+ if(s==='SCOPE345 V1'){ident=true;return}
+ if(!frames)return;
+ if(s.startsWith('ERR'))issue=s;
+ else if(s==='END')ended=true;
+ else if(s==='READY ADXL345 3200')armed=true;
+ else if(s.length!==30||parseInt(s.slice(0,6),16)!==frames.length)issue='帧序号或长度错误';
+ else{frames.push(s);latest=performance.now()}
+}
+function sensorLost(){
+ const old=usb;usb=null;ident=false;issue='测振板断开';
+ if(old)old.close().catch(err);
+ label('diagnostic',issue);label('identity',issue);label('sensor','连接测振板');paint()
+}
+el('sensor').onclick=action(async()=>{
+ if(usb){sensorLost();return}
+ usb=await serial(921600,sample,sensorLost);
+ for(let n=0;n<6&&!ident&&usb;n++){await usb.write(encoder.encode('?'));await delay(350)}
+ if(!ident){sensorLost();fail('没有识别到 SCOPE345 V1，请核对串口')}
+ label('sensor','断开测振板');label('identity','SCOPE345 V1 · 已连接');label('diagnostic','已识别 S3，请放稳后点静止自检，检查 ADXL345 接线。');label('scanstate','关闭整形后可开始测量');paint()
+});
+function checkStream(needBoard=true){
+ if(issue||!usb||(needBoard&&(!board||estop))||document.hidden||performance.now()-latest>400)fail(issue||'采集已中断，请检查 USB 连接并保持窗口在前台')
+}
+async function beginCapture(needBoard){
+ frames=[];ended=false;armed=false;issue='';latest=0;
+ await usb.write(encoder.encode('B'));await delay(750);checkStream(needBoard);
+ if(!armed||frames.length<1500)fail('传感器未就绪，请先检查接线');
+}
+async function endCapture(){
+ await usb.write(encoder.encode('E'));
+ for(let n=0;n<30&&!ended&&!issue;n++)await delay(50);
+ if(!ended||issue)fail(issue||'缺少采集结束标志')
+}
+async function diagnostics(){
+ const r=await fetch('/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(frames.slice(0,2304))});
+ const d=await r.json();if(!r.ok)fail(d.error);
+ label('diagnostic','静止自检通过 · '+d.hz+' Hz · '+d.g+' g · XYZ 噪声 '+d.noise_mg.join(' / ')+' mg')
+}
+el('selftest').onclick=action(async()=>{
+ if(scan||!usb||!ident)return;
+ scan=true;paint();label('diagnostic','采集中，请保持传感器静止…');
+ try{await beginCapture(false);await endCapture();await diagnostics();msg('')}
+ catch(e){if(usb&&!ended)await usb.write(encoder.encode('E'));label('diagnostic','自检未通过 · '+e.message);throw e}
+ finally{scan=false;frames=null;paint()}
+});
+async function measure(k,data){
+ await beginCapture(true);await diagnostics();
+ for(let f=data.low;f<=data.high;f+=10){
+   const end=Math.min(f+9,data.high);checkStream();
+   label('scanstate',k+' 轴 · '+f+' – '+end+' Hz');
+   sweepIssued=true;
+   const lines=await ask('$SW='+[k,f,end,data.power].join(','));
+   if(!lines.includes('SW,START'))fail('未确认扫频');
+   const until=performance.now()+9000;
+   do{
+     await delay(110);checkStream();await poll();
+     if(m[11]||m[4]||(m[3]&3)!==3||performance.now()>until)fail('主板未正常完成本批扫频')
+   }while(m[8]||!m[9]);
+   sweepIssued=false;
+   el('progress').value=(k==='Y'?50:0)+50*(end-data.low+1)/(data.high-data.low+1)
+ }
+ await delay(500);checkStream();await endCapture();
+ data[k]=frames;frames=null
+}
+el('scan').onclick=action(async()=>{
+ if(polling)await polling;
+ if(!xy()||!connected||!usb||m[7]||busy||scan)fail('请检查连接、待机、归零和整形状态');
+ const [low,high,power]=['low','high','power'].map(k=>el(k).valueAsNumber);
+ if(!(Number.isInteger(low)&&Number.isInteger(high)&&low>=10&&high<=150&&high-low>=14&&power>0))fail('需要 10–150 Hz 内至少 15 个连续整数频点');
+ for(let k of ['X','Y']){
+  let a=cfg[k];if(power>Math.min(a[4],a[5])||power*a[7]<32*high*high||a[3]*a[7]<8*high)fail(k+' 轴上限或步距不满足要求。请降低结束频率或核查运动设置')
+ }
+ for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]])check(m[0]+dx,m[1]+dy);
+ if(!confirm('确认移除标本，行程中部无遮挡，已验证本次激励上限？即将移动 X 和 Y。'))return;
+ sweepIssued=false;scan=true;record=null;fitted=null;paint();el('progress').value=0;
+ let data={low,high,power,config:cfg,sensor:'ADXL345',odr:3200};label('result','采集中');
+ try{
+   try{for(let k of ['X','Y'])await measure(k,data)}
+   catch(e){if(sweepIssued&&!estop&&board)halt();if(usb&&!ended)await usb.write(encoder.encode('E'));throw e}
+   record=data;label('scanstate','正在拟合两轴频谱');
+   const r=await fetch('/fit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+   const p=await r.json();if(!r.ok)fail(p.error);
+   if(estop||!connected)fail('设备状态已变更，请重新测量');
+   fitted=p;record.profile=p;
+   el('result').innerHTML=['x','y'].map(k=>'<h3>'+k.toUpperCase()+'　'+p[k].type.toUpperCase()+'　'+p[k].hz+' Hz</h3><p>实测峰值 '+p[k].peaks_hz[0].toFixed(1)+' Hz · 预测残振 '+(100*p[k].klipper_vibrs).toFixed(1)+'%</p>').join('')+'共同延迟 '+p.delay_ms.toFixed(2)+' ms · 尾段 '+p.tail_ms.toFixed(2)+' ms';
+   label('scanstate','拟合完成，请核对后写入')
+ }catch(e){label('result','未写入主板');label('scanstate',e.message);throw e}
+ finally{scan=false;frames=null;paint()}
+});
+el('apply').onclick=action(()=>run(async()=>{
+ if(!ready()||!fitted)fail('请重新核实设备状态');
+ const cmd=fitted.command;
+ await ask(cmd);const lines=await ask('$IS');if(!lines.includes(cmd))fail('参数回读不一致');
+ await poll();if(!m[7])fail('整形未启用');msg('已核对两轴参数，整形已开启')
+}));
+el('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(record)],{type:'application/json'}));a.download='scope-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+label('linkhint',local?'本地调校模式。原始数据只送往当前电脑的拟合服务。':'解压调校包，运行 start.cmd，用 Chrome 或 Edge 打开 127.0.0.1:8765 连接两个 USB 串口。');
+drawSteps();showMarks();edit();paint();
+if(!local&&!preview)el('connect').click();
+</script></html>

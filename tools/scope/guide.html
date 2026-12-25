@@ -1,0 +1,76 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>显微观察台 · ADXL345 上机说明书</title>
+<style>
+@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;background:#e8eff3;color:#183145;font:15px/1.62 "Microsoft YaHei","Segoe UI",sans-serif}section{width:210mm;height:296.8mm;position:relative;padding:14mm 15mm 18mm;background:white;margin:16px auto;break-after:page}section:last-child{break-after:auto}header,footer{display:flex;justify-content:space-between;align-items:center;color:#096a85;font-size:13px;font-weight:bold;letter-spacing:.8px}header{border-bottom:2px solid #138295;padding-bottom:10px}footer{position:absolute;bottom:10mm;left:15mm;right:15mm;color:#50687a;border-top:1px solid #ccdde4;padding-top:8px}h1{font-size:30px;line-height:1.3;margin:22px 0 9px}h2{font-size:19px;margin:20px 0 6px}p{margin:5px 0 10px}strong{color:#016c79}aside{padding:12px 16px;margin:12px 0;background:#e7f6f7;border-radius:7px}.warn{background:#fff1df;color:#793611}table{border-collapse:collapse;width:100%;font-size:14px;margin:9px 0 14px}td,th{border-bottom:1px solid #dce5eb;padding:7px 11px;text-align:left}th{background:#edf3f7}td:first-child{font-weight:bold;white-space:nowrap}code{font:600 14px Consolas,monospace;background:#eff4f8;padding:2px 4px;border-radius:4px}a{color:#096a85}ul,ol{padding-left:22px;margin:6px 0}li{margin-bottom:6px}small{display:block;font-size:13px;color:#536c7c}.route{display:flex;align-items:center;gap:12px;margin:14px 0;padding:18px;background:#11394b;color:white;border-radius:10px;justify-content:center;font-weight:bold}.route b{color:#69d7d4} @media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}section{margin:0}}
+</style>
+<section><header>MB　显微观察台　 /　上机说明书 <span>01　准备与刷机</span></header>
+<h1>先确认两块板，再给机构通电</h1>
+<p>DLC32 V2.2 配 TS35-R V2.0。测振器采用 ESP32-S3-DevKitC-1 N8 和普通 ADXL345 模块。没有测振器时，可单独调试主板、触屏、点动与避让。</p>
+<div class="route">DLC32 <b>← USB →</b> 电脑 · Chrome / Edge <b>← USB →</b> ESP32-S3 <b>↔ SPI</b> ADXL345</div>
+<aside class="warn"><b>刷机与接线时</b>　移走标本，先托住 Z 模组，断开电机与照明外部供电。每次刷机只接目标板 USB。刷机、打开串口都可能复位设备。限位未接好时不要执行归零和扫频。</aside>
+<h2>1　Windows 首次准备</h2>
+<ol><li>把整个固件包解压到可写文件夹，例如 <code>D:\Scope345</code>。用已安装的 Python 3.11，确认终端运行 <code>python --version</code> 能显示版本。</li>
+<li>在「设备管理器 → 端口 (COM 和 LPT)」观察拔插新增的端口，记下 COM 号。原主板曾用 COM23，现场以实际枚举为准。关闭串口助手及已连接设备的网页。</li>
+<li>双击 <code>setup.cmd</code>，首次联网安装依赖。每做一项重新打开一次。若窗口报错，保留最后几行信息，先查第 4 页。</li></ol>
+<h2>2　选菜单并核对镜像</h2>
+<table><tr><th>setup.cmd</th><th>连接对象</th><th>工具写入的内容</th></tr>
+<tr><td>1　主板</td><td>DLC32，经典 ESP32</td><td>仅 app0，地址 0x10000，保留配置与文件系统</td></tr>
+<tr><td>2　测振板</td><td>S3 N8，USB 转串口口</td><td>合并镜像，从 0x0 写入，替换引导、分区和应用</td></tr></table>
+<p>输入完整端口名，核对提示，输入 <code>BACKUP</code>。工具通过 esptool 复位设备，使用 RAM 下载程序读取整片 Flash 并保存到 <code>backups</code>。请勿分享备份，里面可能有网络凭据。</p>
+<p>核对目标无误再输入 <code>WRITE</code>。等待写入校验成功和「写入完成」，断电重接 USB。主板应进入「标本观察」。测振板刷完换到原生 USB 口，见第 2 页。</p>
+<aside>仅适用于本项目原 8 MB 主板布局与初始 app0 标记，以及专用 8 MB S3。工具拒绝分区或启动标记不匹配的主板。遇到安全启动、加密或芯片不符时停止，勿强刷或清空整片 Flash。</aside>
+<footer>固件与工具　ADXL345 版<span>01 / 04</span></footer></section>
+<section><header>MB　显微观察台　 /　上机说明书 <span>02　只测传感器</span></header>
+<h1>只接测振板，先做静止自检</h1>
+<p>选带 <b>CS 和 SDO</b>、可用 3.3 V 供电和逻辑的四线 SPI ADXL345 模块。仅有 I²C 接口的板子和内置其他控制器的 USB 套件不能直接按本表接。无需 Pico。</p>
+<h2>1　断电后接六根线</h2>
+<table><tr><th>ESP32-S3 引脚</th><th>ADXL345 常见丝印</th><th>作用</th></tr>
+<tr><td>3V3</td><td>3V3，或确认支持 3.3 V 的 VCC</td><td>模块供电</td></tr>
+<tr><td>GND</td><td>GND</td><td>共地</td></tr>
+<tr><td>GPIO10</td><td>CS</td><td>片选，由 S3 控制</td></tr>
+<tr><td>GPIO11</td><td>SDA / SDI / MOSI</td><td>S3 → 传感器</td></tr>
+<tr><td>GPIO12</td><td>SCL / SCLK / SCK</td><td>SPI 时钟</td></tr>
+<tr><td>GPIO13</td><td>SDO / MISO / ALT ADDRESS</td><td>传感器 → S3</td></tr></table>
+<p>INT1、INT2 留空。按模块原理图确认供电，禁止把 5 V 接入 GPIO。CS 和 SDO 要能独立接线，不能被模块焊桥固定到电源或地。使用短线，把传感器刚性固定到镜头附近，线束留松弛量，避开皮带和立柱。</p>
+<h2>2　电脑识别与静止自检</h2>
+<ol><li>只用一根数据线接 S3 的 <strong>USB / OTG 原生口</strong>。与刷机用的 UART 口区分开，COM 号可能改变。DLC32 可以保持断开。</li>
+<li>双击 <code>start.cmd</code>，保留黑色窗口。在 Chrome 或 Edge 打开 <a href="http://127.0.0.1:8765/">http://127.0.0.1:8765/</a>。不要直接双击网页文件，离线预览只演示界面。</li>
+<li>点「测振标定 → 连接测振板」，选择 S3 原生 USB。出现 <code>SCOPE345 V1</code> 表示识别到 S3 程序。将模块放稳，点「静止自检」。</li></ol>
+<aside><strong>通过时</strong>　页面显示采样率、合成重力、各轴噪声。采样率应接近 3200 Hz，合成重力应接近 1 g。噪声单位 mg 是千分之一重力加速度。自检不会发运动指令。</aside>
+<p>自检验证通信和粗略读数。模块若松动、贴在泡棉上或线束拉扯，即使能通过，也可能测到错误的共振峰。</p>
+<small>依据　<a href="https://www.analog.com/media/en/technical-documentation/data-sheets/adxl345.pdf">ADXL345 数据手册</a>　·　<a href="https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html">ESP32-S3 开发板接口</a>　·　<a href="https://www.klipper3d.org/Measuring_Resonances.html">Klipper 测振指南</a></small>
+<footer>四线 SPI　4 MHz　 /　±16 g　 /　3200 Hz<span>02 / 04</span></footer></section>
+<section><header>MB　显微观察台　 /　上机说明书 <span>03　限位与首动</span></header>
+<h1>先检查限位，再从左上角归零</h1>
+<p>本页只接 DLC32。保持电机电源断开，关闭占用主板端口的软件。限位还没焊好时，可先做第 2 页，以下步骤等接好后再做。</p>
+<h2>1　建立机器配置</h2>
+<p>双击 <code>configure.html</code>。填写实测 GPIO 和触发电平、各轴步距和有效行程、回退量与方向。X 左端为负限位，Y 上端为正限位。常闭开关接地、输入有上拉且无反相时，松开为低，按下和断线为高。V2.2 的实际 GPIO 与输入电路需核实，不能直接套用旧版板号。</p>
+<p>若为 1.8° 电机、16 细分、GT2、20 齿直驱，XY 填 <b>80 步/mm</b>，计算为 200 × 16 ÷ (2 × 20)。行程用回退后能实际走的距离。Z 根据丝杆导程、传动比和细分计算，不能照抄 XY。</p>
+<ol><li>点「检查并下载」，把 <code>scope-stage.yaml</code> 放在 <code>setup.cmd</code> 旁。</li>
+<li>运行 <code>setup.cmd</code>，选 3，输入主板端口后键入 <code>CONFIG</code>。工具通过串口上传配置，按内容生成文件名并回读启动文件名。看到「已选择」后断电重启。</li>
+<li>再次运行，选 4，输入端口和 <code>LIMITS</code>。依次按压、松开、模拟开关断线。观察状态行，按 <code>Ctrl+C</code> 退出，关闭工具后再连接网页。</li></ol>
+<table><tr><th>动作</th><th>PosLimitPins 正限位</th><th>NegLimitPins 负限位</th></tr>
+<tr><td>全部松开</td><td>空</td><td>空</td></tr>
+<tr><td>仅按 X 左端</td><td>空</td><td>x</td></tr>
+<tr><td>仅按 Y 上端</td><td>y</td><td>空</td></tr></table>
+<aside class="warn">常闭开关断线应与触发一致。若轴名相反、松开即触发或断线无反应，先改接线或配置。限位检查过程中保持驱动断电。不要依赖软件急停替代硬件断电。</aside>
+<h2>2　第一次移动</h2>
+<p>在「设置 → 避让」填左右缺口各自宽、高，按工具头中心需要避开的范围计算，含机械余量。断电将机构置于安全区域，确认 Z、镜头与样品台有净空，再接驱动电源。确认默认速度和上限处于低速，手守断电开关。点「锁定电机 → 左上归零」。先 Y 向上，后 X 向左。方向反了立即断电，改方向后重测。归零后先小步向右、向下，核实位移再扩大行程。</p>
+<footer>释放电机或急停后需要重新归零<span>03 / 04</span></footer></section>
+<section><header>MB　显微观察台　 /　上机说明书 <span>04　标定与排错</span></header>
+<h1>两轴扫频，写入后比较停稳时间</h1>
+<ol><li>电脑同时接两根 USB，运行 <code>start.cmd</code>。主板串口可能在打开时复位，请在连接后重新确认归零状态。网页点「USB 连接主板」选 DLC32，再到「测振标定 → 连接测振板」选 S3。静止自检通过后再继续。</li>
+<li>移走标本，锁定电机，低速归零后移到行程中部，四周留足净空。关闭输入整形，确认没有报警、倍率为 100%。连接期间不操作其他控制端。</li>
+<li>「运动与避让」中分别设置 X 和 Y，每轴点一次「保存此轴」。先逐级验证可承受的加速和减速。扫频上限不能超过任何一轴的最大加速或最大减速。默认 50 mm/s² 无法直接扫到 80 Hz。</li></ol>
+<table><tr><th>例子，按 80 步/mm</th><th>激励上限 mm/s²</th><th>适用条件</th></tr>
+<tr><td>15–40 Hz</td><td>800</td><td>已验证两轴能承受 800，可先试流程</td></tr>
+<tr><td>15–80 Hz</td><td>3000</td><td>已验证两轴能承受 3000，再扩大测量</td></tr></table>
+<p>频率越高，每周期可用脉冲越少。最低激励上限约为 32 × 结束频率² ÷ 步/mm。频段太窄可能漏掉主峰。上表是试验示例，实际安全值尚未测定。</p>
+<ol start="4"><li>点「开始测量 X 和 Y」，确认后机构会移动。网页保持前台，不拔线。若异常振动、卡滞或撞限位，立即急停并切断驱动电源。失联可能仍会完成当前小批次。</li>
+<li>拟合后先「导出测量」。若主峰贴近频段边缘或重复测量差别大，先检查安装和频段。结果稳定再点「写入并核对」。看到核对成功后可断开测振板。</li>
+<li>在触屏「设置 → 设备 → 输入整形」开关对照，固定倍率、行程和载荷，多次返回同一标记，比较画面稳定时间与回位偏差。效果变差先关闭整形。触屏「配网」保存 2.4 GHz Wi-Fi 后重启，在「设备」查看 IP。可信局域网访问 <code>http://主板IP/scope</code>。</li></ol>
+<h2>遇到问题先看这里</h2>
+<table><tr><td>找不到 S3 / ID 错误</td><td>检查原生 USB 口、数据线、CS、SDO、供电和模块型号。刷机连接失败可按住 BOOT、点按 RESET、松开 BOOT 后再试。</td></tr>
+<tr><td>overrun / 帧错误</td><td>停止采集，缩短 SPI 线，USB 直连电脑，关闭其他串口程序，重新自检。</td></tr>
+<tr><td>配置异常 / 不能归零</td><td>检查两个限位及四个避让尺寸。菜单 5 输入 BENCH 可切回已有空板配置，只恢复配置选择。不要重复发送未确认的移动命令。</td></tr></table>
+<small>本版通过本地构建和模拟联调，尚无实机验收数据。更多命令见 START.zh-CN.md。<a href="https://docs.espressif.com/projects/esptool/en/release-v4/esp32/esptool/basic-commands.html">esptool 烧录说明</a></small>
+<footer>输入整形在主板运行　 /　双 USB 仅用于测量和拟合<span>04 / 04</span></footer></section></html>
